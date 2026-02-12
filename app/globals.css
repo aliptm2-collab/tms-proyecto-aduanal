@@ -1,0 +1,41 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --white: #ffffff;
+  --bg: #f8f9fb;
+  --bg-warm: #f3f1ee;
+  --bg-card: #ffffff;
+  --surface: #eef0f4;
+  --border: #e2e5eb;
+  --border-light: #eff1f5;
+  --navy: #162033;
+  --navy-mid: #2a3a52;
+  --slate: #4a5568;
+  --text: #1e2a3a;
+  --text-secondary: #5c6a7e;
+  --text-muted: #8895a7;
+  --accent: #c22040;
+  --accent-hover: #a81b38;
+  --accent-light: #fdf2f4;
+  --success: #1a8a5c;
+  --gold: #b8963e;
+  --blue: #3b82f6;
+  --purple: #8b5cf6;
+  --amber: #f59e0b;
+  --green: #10b981;
+  --red: #ef4444;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'Fira Code', 'Fira Mono', 'Roboto Mono', monospace;
+  --radius: 14px;
+  --radius-sm: 8px;
+}
+
+html { scroll-behavior: smooth; }
+body { font-family: var(--font-body); background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+input, select, button, textarea { font-family: inherit; }
