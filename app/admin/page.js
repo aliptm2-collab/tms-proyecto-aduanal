@@ -55,6 +55,7 @@ const TABS = [
   { id:'geofences', l:'Geocercas', i:'⊡' }, { id:'trips', l:'Historial', i:'↺' },
   { id:'speed', l:'Velocidad', i:'⚡' }, { id:'clients', l:'Clientes', i:'👥' },
   { id:'alerts', l:'Alertas', i:'🔔' },
+  { id:'users', l:'Usuarios', i:'🔐' },
 ]
 
 const ROUTES = [
@@ -282,6 +283,8 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(null)
   const [userName, setUserName] = useState('')
+  const [users, setUsers] = useState([])
+  const [userAction, setUserAction] = useState(null)
   const router = useRouter()
   const supabase = createClient()
 
@@ -302,14 +305,21 @@ export default function AdminPage() {
   }, [])
 
   useEffect(() => {
-    fetchAll()
+    fetchAll(); fetchUsers()
     supabase.auth.getUser().then(({ data }) => { if(data.user) setUserName(data.user.email) })
   }, [fetchAll])
 
   async function logout() { await supabase.auth.signOut(); router.push('/login'); router.refresh() }
-  async function updateRow(tbl, id, upd) { await supabase.from(tbl).update(upd).eq('id', id); fetchAll() }
-  async function insertRow(tbl, row) { await supabase.from(tbl).insert(row); setModal(null); fetchAll() }
-  async function deleteRow(tbl, id) { await supabase.from(tbl).delete().eq('id', id); fetchAll() }
+  async function fetchUsers() {
+    try {
+      const res = await fetch("/api/create-user", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ action:"list" }) })
+      const data = await res.json()
+      if (data.users) setUsers(data.users)
+    } catch(e) { console.error("Failed to fetch users:", e) }
+  }
+  async function updateRow(tbl, id, upd) { await supabase.from(tbl).update(upd).eq('id', id); fetchAll(); fetchUsers() }
+  async function insertRow(tbl, row) { await supabase.from(tbl).insert(row); setModal(null); fetchAll(); fetchUsers() }
+  async function deleteRow(tbl, id) { await supabase.from(tbl).delete().eq('id', id); fetchAll(); fetchUsers() }
 
   function fc(p) { return p>60?'#10b981':p>30?'#f59e0b':'#ef4444' }
 
@@ -425,7 +435,7 @@ export default function AdminPage() {
           await supabase.from('orders').update({ status:'dispatched', driver_id:did, vehicle_id:vid }).eq('id', o.id)
           await supabase.from('drivers').update({ status:'on_route' }).eq('id', did)
           await supabase.from('vehicles').update({ status:'in_use' }).eq('id', vid)
-          fetchAll()
+          fetchAll(); fetchUsers()
         }}/>)
       }
 
@@ -501,6 +511,46 @@ export default function AdminPage() {
         <div><div style={{fontSize:14,fontWeight:600,color:'#1e2a3a'}}>{a.title}</div><div style={{fontSize:12,color:'#8895a7',marginTop:2,...S.mono}}>{a.subtitle}</div></div>
       </div>) : <p style={{color:'#8895a7',textAlign:'center',padding:40}}>Sin alertas</p>
 
+      case 'users': {
+        async function handleUserAction(actionType, userId, extra) {
+          const body = { action: actionType, user_id: userId, ...extra }
+          const res = await fetch('/api/create-user', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) })
+          const data = await res.json()
+          if (data.error) alert('Error: ' + data.error)
+          else fetchUsers()
+        }
+        return <>
+          <div style={{display:'flex',gap:16,marginBottom:24,flexWrap:'wrap'}}>
+            {[
+              { n:users.length, l:'Total Usuarios', c:'#3b82f6', i:'👤' },
+              { n:users.filter(u=>u.role==='admin').length, l:'Administradores', c:'#c22040', i:'🔐' },
+              { n:users.filter(u=>u.role==='client').length, l:'Clientes', c:'#10b981', i:'👥' },
+              { n:users.filter(u=>u.banned).length, l:'Desactivados', c:'#ef4444', i:'🚫' },
+            ].map((s,i) => <div key={i} style={S.statCard}><div style={{fontSize:20,marginBottom:6}}>{s.i}</div><div style={{fontSize:24,fontWeight:700,color:s.c}}>{s.n}</div><div style={{fontSize:11,color:'#8895a7',marginTop:4,textTransform:'uppercase',letterSpacing:1,fontWeight:600}}>{s.l}</div></div>)}
+          </div>
+          <div style={S.tWrap}><table style={S.table}><thead><tr>
+            <th style={S.th}>Usuario</th><th style={S.th}>Email</th><th style={S.th}>Rol</th><th style={S.th}>Cliente</th><th style={S.th}>Último Acceso</th><th style={S.th}>Estado</th><th style={S.th}>Acciones</th>
+          </tr></thead><tbody>
+            {users.map(u => <tr key={u.id}>
+              <td style={{...S.td,fontWeight:600}}>{u.full_name || '—'}</td>
+              <td style={{...S.td,...S.mono,fontSize:12}}>{u.email}</td>
+              <td style={S.td}><span style={{padding:'4px 12px',borderRadius:20,fontSize:11,fontWeight:600,...S.mono,color:u.role==='admin'?'#c22040':'#10b981',background:u.role==='admin'?'#c2204012':'#10b98112',border:`1px solid ${u.role==='admin'?'#c2204022':'#10b98122'}`}}>{u.role==='admin'?'Admin':'Cliente'}</span></td>
+              <td style={S.td}>{u.client_name || '—'}</td>
+              <td style={{...S.td,...S.mono,fontSize:12}}>{u.last_sign_in ? new Date(u.last_sign_in).toLocaleDateString('es-MX') : 'Nunca'}</td>
+              <td style={S.td}><span style={{width:8,height:8,borderRadius:'50%',background:u.banned?'#ef4444':'#10b981',display:'inline-block',marginRight:6}}/>{u.banned?'Inactivo':'Activo'}</td>
+              <td style={S.td}>
+                <div style={{display:'flex',gap:6}}>
+                  {u.role !== 'admin' && <>
+                    <button onClick={() => { const pw = prompt('Nueva contraseña para ' + u.email + ':'); if(pw) handleUserAction('reset_password', u.id, { new_password: pw }) }} style={{padding:'4px 10px',borderRadius:6,border:'1px solid #e2e5eb',background:'#f8f9fb',fontSize:11,cursor:'pointer',color:'#5c6a7e'}}>🔑</button>
+                    <button onClick={() => handleUserAction(u.banned?'enable':'disable', u.id)} style={{padding:'4px 10px',borderRadius:6,border:'1px solid #e2e5eb',background:'#f8f9fb',fontSize:11,cursor:'pointer',color:u.banned?'#10b981':'#ef4444'}}>{u.banned?'✓':'✕'}</button>
+                  </>}
+                </div>
+              </td>
+            </tr>)}
+          </tbody></table></div>
+        </>
+      }
+
       default: return null
     }
   }
@@ -513,8 +563,9 @@ export default function AdminPage() {
       vehicles: <AddVehicle onSubmit={r => insertRow('vehicles', r)} onClose={() => setModal(null)}/>,
       clients: <AddClient onSubmit={r => insertRow('clients', r)} onClose={() => setModal(null)}/>,
       geofences: <AddGeofence onSubmit={r => insertRow('geofences', r)} onClose={() => setModal(null)}/>,
+      users: <AddUser clients={D.clients} onSubmit={async (userData) => { const res = await fetch('/api/create-user', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'create', ...userData }) }); const data = await res.json(); if(data.error) alert('Error: '+data.error); else { fetchUsers(); setModal(null) } }} onClose={() => setModal(null)}/>,
     }
-    const titles = { orders:'Nuevo Envío', drivers:'Agregar Operador', vehicles:'Agregar Vehículo', clients:'Agregar Cliente', geofences:'Agregar Geocerca' }
+    const titles = { orders:'Nuevo Envío', drivers:'Agregar Operador', vehicles:'Agregar Vehículo', clients:'Agregar Cliente', geofences:'Agregar Geocerca', users:'Crear Usuario' }
     return <div style={S.overlay} onClick={() => setModal(null)}>
       <div style={S.modal} onClick={e => e.stopPropagation()}>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:24}}>
@@ -526,7 +577,7 @@ export default function AdminPage() {
     </div>
   }
 
-  const addBtns = { orders:'Envío', drivers:'Operador', vehicles:'Vehículo', clients:'Cliente', geofences:'Geocerca' }
+  const addBtns = { orders:'Envío', drivers:'Operador', vehicles:'Vehículo', clients:'Cliente', geofences:'Geocerca', users:'Usuario' }
 
   return <div style={S.app}>
     <div style={S.sidebar}>
@@ -650,5 +701,43 @@ function AddGeofence({ onSubmit, onClose }) {
       <FL label="Trigger"><select style={S.inp} value={f.trigger_type} onChange={e => setF({...f, trigger_type:e.target.value})}><option value="enter">Entrada</option><option value="exit">Salida</option><option value="both">Ambos</option></select></FL>
     </div>
     <div style={{display:'flex',gap:12,justifyContent:'flex-end',marginTop:8}}><button type="button" style={S.btnS} onClick={onClose}>Cancelar</button><button type="submit" style={S.btnP}>Agregar</button></div>
+  </form>
+}
+
+function AddUser({ clients, onSubmit, onClose }) {
+  const [f, setF] = useState({ full_name:'', email:'', password:'', role:'client', client_id:'' })
+  const [genPass, setGenPass] = useState('')
+  function generatePassword() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+    const pw = Array.from({length:10}, () => chars[Math.floor(Math.random()*chars.length)]).join('')
+    setGenPass(pw)
+    setF(prev => ({...prev, password: pw}))
+  }
+  return <form onSubmit={e => { e.preventDefault(); if(!f.password||f.password.length<6) return alert('La contraseña debe tener mínimo 6 caracteres'); onSubmit(f) }}>
+    <FL label="Nombre Completo"><input style={S.inp} value={f.full_name} onChange={e => setF({...f, full_name:e.target.value})} required placeholder="Ej: Juan Pérez"/></FL>
+    <FL label="Email"><input style={S.inp} type="email" value={f.email} onChange={e => setF({...f, email:e.target.value})} required placeholder="email@empresa.com"/></FL>
+    <FL label="Contraseña">
+      <div style={{display:'flex',gap:8}}>
+        <input style={{...S.inp,flex:1}} type="text" value={f.password} onChange={e => setF({...f, password:e.target.value})} required placeholder="Mínimo 6 caracteres"/>
+        <button type="button" onClick={generatePassword} style={{padding:'10px 16px',background:'#f8f9fb',border:'1px solid #e2e5eb',borderRadius:10,fontSize:12,cursor:'pointer',whiteSpace:'nowrap',fontWeight:600,color:'#5c6a7e'}}>Generar</button>
+      </div>
+      {genPass && <div style={{marginTop:6,padding:'8px 12px',background:'#f0fdf4',border:'1px solid #bbf7d0',borderRadius:8,fontSize:12,fontFamily:"'SF Mono','Fira Code',monospace",color:'#166534'}}>Contraseña: {genPass} — Guárdala para enviar al cliente</div>}
+    </FL>
+    <FL label="Rol">
+      <select style={{...S.inp,cursor:'pointer'}} value={f.role} onChange={e => setF({...f, role:e.target.value})}>
+        <option value="client">Cliente</option>
+        <option value="admin">Administrador</option>
+      </select>
+    </FL>
+    {f.role === 'client' && <FL label="Vincular a Cliente">
+      <select style={{...S.inp,cursor:'pointer'}} value={f.client_id} onChange={e => setF({...f, client_id:e.target.value})} required>
+        <option value="">Seleccionar empresa...</option>
+        {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+    </FL>}
+    <div style={{background:'#fef9c3',border:'1px solid #fde047',borderRadius:10,padding:'12px 16px',marginBottom:16,fontSize:12,color:'#854d0e',lineHeight:1.5}}>
+      ⚠️ Al crear el usuario, recibirá acceso inmediato al portal. Asegúrate de enviarle sus credenciales.
+    </div>
+    <div style={{display:'flex',gap:12,justifyContent:'flex-end',marginTop:8}}><button type="button" style={S.btnS} onClick={onClose}>Cancelar</button><button type="submit" style={S.btnP}>Crear Usuario</button></div>
   </form>
 }
