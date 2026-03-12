@@ -203,7 +203,23 @@ function LiveMapTab({ vehicles, drivers, orders, geofences }) {
             <input style={{ ...S.inp, fontSize:12, padding:10 }} placeholder="Usuario" value={traccarUser} onChange={e => setTraccarUser(e.target.value)}/>
             <input style={{ ...S.inp, fontSize:12, padding:10 }} placeholder="Contraseña" type="password" value={traccarPass} onChange={e => setTraccarPass(e.target.value)}/>
           </div>
-          <button onClick={() => setTraccarStatus('Conectando...')} style={{ ...S.btnP, width:'100%', padding:10, fontSize:12 }}>Conectar</button>
+          <button onClick={async () => {
+  setTraccarStatus('Conectando...')
+  try {
+    const res = await fetch('/api/traccar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: traccarUrl, email: traccarUser, password: traccarPass, endpoint: 'positions' })
+    })
+    const data = await res.json()
+    if (data.error) { setTraccarStatus('Error: ' + data.error); return }
+    setTraccarStatus('Conectado ✓ ' + data.length + ' posiciones')
+    setMode('traccar')
+    const posMap = {}
+    data.forEach(p => { posMap[p.deviceId] = { lat: p.latitude, lng: p.longitude, speed: p.speed, heading: p.course, ignition: p.attributes?.ignition, updated: new Date(p.fixTime).toLocaleTimeString() }})
+    setPositions(posMap)
+  } catch(e) { setTraccarStatus('Error: ' + e.message) }
+}} style={{ ...S.btnP, width:'100%', padding:10, fontSize:12 }}>Conectar</button>
           {traccarStatus && <div style={{ fontSize:11, color:'#8895a7', marginTop:8, ...S.mono }}>{traccarStatus}</div>}
           <div style={{ fontSize:10, color:'#8895a7', marginTop:8, lineHeight:1.4 }}>Compatible: Teltonika FMB120/FMB920, Queclink, CalAmp. Traccar Server (gratis).</div>
         </div>
